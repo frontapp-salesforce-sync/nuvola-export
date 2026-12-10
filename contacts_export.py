@@ -10,8 +10,11 @@ FIELDS = ["name", "email", "city", "country"]
 
 
 def load_contacts(path):
-    """Read the CSV file a customer uploaded."""
-    with open(path, encoding="utf-8-sig", newline="") as f:
+    """Read the CSV file a customer uploaded.
+
+    Older Windows tools save files as Latin-1, so read uploads that way.
+    """
+    with open(path, encoding="latin-1", newline="") as f:
         return list(csv.DictReader(f))
 
 
