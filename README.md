@@ -9,5 +9,3 @@ pip install -r requirements.txt
 python contacts_export.py samples/maison-lumiere-contacts.csv export.csv
 pytest -q
 ```
-# nuvola-export
-Fictional demo: the contact export service of Nuvola, an imaginary B2B customer data platform (Front and GitHub demo)
