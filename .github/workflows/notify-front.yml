@@ -1,0 +1,50 @@
+name: Notify Front
+
+# When a bug issue is closed as fixed (for example by merging a pull request
+# that says "Fixes #12"), tell every Front conversation linked to the issue.
+# The Front agent writes "Front conversation: cnv_..." in the issue or its comments.
+# Needs a FRONT_API_TOKEN repository secret. Without it, the job skips.
+
+on:
+  issues:
+    types: [closed]
+
+permissions:
+  issues: read
+
+jobs:
+  notify:
+    if: github.event.issue.state_reason == 'completed'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Comment on the Front conversations and reopen them
+        env:
+          FRONT_API_TOKEN: ${{ secrets.FRONT_API_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_URL: ${{ github.event.issue.html_url }}
+        run: |
+          if [ -z "$FRONT_API_TOKEN" ]; then
+            echo "No FRONT_API_TOKEN secret: skipping."
+            exit 0
+          fi
+          IDS=$( { printf '%s\n' "$ISSUE_BODY"; gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUMBER/comments" --paginate --jq '.[].body'; } \
+            | grep -oE 'cnv_[A-Za-z0-9]+' | sort -u || true)
+          if [ -z "$IDS" ]; then
+            echo "No Front conversation ID found: skipping."
+            exit 0
+          fi
+          COMMENT=$(jq -n --arg n "$ISSUE_NUMBER" --arg url "$ISSUE_URL" \
+            '{body: ("Fixed: GitHub issue #" + $n + " is closed and the fix is merged. " + $url)}')
+          for CONVERSATION_ID in $IDS; do
+            curl -sS --fail -X POST "https://api2.frontapp.com/conversations/$CONVERSATION_ID/comments" \
+              -H "Authorization: Bearer $FRONT_API_TOKEN" \
+              -H "Content-Type: application/json" \
+              -d "$COMMENT"
+            curl -sS --fail -X PATCH "https://api2.frontapp.com/conversations/$CONVERSATION_ID" \
+              -H "Authorization: Bearer $FRONT_API_TOKEN" \
+              -H "Content-Type: application/json" \
+              -d '{"status": "open"}'
+            echo "Front conversation $CONVERSATION_ID updated."
+          done
